@@ -91,9 +91,15 @@ const fit = () => { const k = Math.min(innerWidth / 1080, innerHeight / 1350); r
 fit(); addEventListener("resize", fit);
 vids.forEach((v) => { v.loop = true; v.muted = true; });
 // the profile page around this one sends "play" or "pause" from its motion button
-const motion = (on) => vids.forEach((v) => (on ? v.play().catch(() => {}) : v.pause()));
-motion(!matchMedia("(prefers-reduced-motion:reduce)").matches);
-addEventListener("message", (e) => { if (e.data === "play" || e.data === "pause") motion(e.data === "play"); });
+// Phones refuse or pause muted video that starts off-screen, so play again once the poster is visible.
+let want = !matchMedia("(prefers-reduced-motion:reduce)").matches, seen = false;
+const sync = () => vids.forEach((v) => { if (want && seen && !document.hidden) { if (v.paused) v.play().catch(() => {}); } else v.pause(); });
+new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; sync(); }).observe(root);
+document.addEventListener("visibilitychange", sync);
+// a first touch unlocks playback where autoplay is blocked (e.g. iPhone Low Power Mode)
+const docs = [document]; try { if (parent !== window && parent.document) docs.push(parent.document); } catch (e) {}
+docs.forEach((d) => ["touchend", "click"].forEach((t) => d.addEventListener(t, sync)));
+addEventListener("message", (e) => { if (e.data === "play" || e.data === "pause") { want = e.data === "play"; sync(); } });
 const bgm = document.getElementById("bgm"); bgm.loop = true;
 addEventListener("click", () => { if (bgm.paused) { bgm.currentTime = vids[0].currentTime % 16; bgm.play(); } else bgm.pause(); });
 // the radian video is the clock, so its angle readout always matches the picture
